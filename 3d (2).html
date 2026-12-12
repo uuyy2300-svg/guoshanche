@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>德阳市东汽小学 · 三年级过山车3D交互模拟器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            background-color: #f3efe6;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+            border: 2px solid #ffffff;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        /* 3D 空间悬浮标签 */
+        .label-3d {
+            position: absolute;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            transition: opacity 0.2s;
+            z-index: 5;
+        }
+        /* 玻璃拟态面板 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.90);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.08);
+        }
+        /* 抽屉平滑滚动条 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- 3D 渲染画布容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D 悬浮空间标注层 -->
+    <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- 独立悬浮一键隐藏/显示所有UI面板按钮（始终保持可见） -->
+    <button onclick="toggleAllPanels()" id="btn-toggle-hud" class="fixed top-3 right-3 z-40 glass-panel hover:bg-white active:scale-95 text-slate-800 font-bold text-xs px-3 py-2 rounded-xl shadow-lg border border-slate-200/80 transition flex items-center gap-1.5 cursor-pointer">
+        <span id="hud-toggle-icon">🙈</span>
+        <span id="hud-toggle-text">隐藏面板</span>
+    </button>
+
+    <!-- 顶部标题、双方案切换栏与赛规达标栏 -->
+    <header id="hud-header" class="fixed top-3 left-3 right-28 z-20 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-2 pointer-events-none transition-all duration-300">
+        <!-- 标题与方案 A/B 切换选项卡 -->
+        <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div class="flex items-center gap-2.5 px-2">
+                <div class="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
+                    🎢
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm text-slate-900 leading-tight">德阳市东汽小学 · 双螺旋减速过山车 3D 设计</h1>
+                    <p id="design-subtitle" class="text-[11px] text-slate-500 mt-0.5">融合漏斗螺旋 + 交错挡板减速槽（预计耗时 12.8s）</p>
+                </div>
+            </div>
+            <!-- 方案 A / 方案 B / 方案 C 切换按钮组 -->
+            <div class="flex flex-wrap bg-slate-200/80 p-1 rounded-xl gap-1">
+                <button onclick="switchDesign('A')" id="tab-design-A" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition">
+                    方案A：双塔漏斗·折返挡板型
+                </button>
+                <button onclick="switchDesign('B')" id="tab-design-B" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+                    方案B：错层双螺旋·钉阵波浪型
+                </button>
+                <button onclick="switchDesign('C')" id="tab-design-C" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+                    方案C：双螺旋塔·极简四挡板型
+                </button>
+            </div>
+        </div>
+
+        <!-- 赛规合规检测徽章组 -->
+        <div class="glass-panel rounded-2xl px-3 py-2 pointer-events-auto flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs">
+            <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">✅ 底板 ≤60×60cm</span>
+            <span id="badge-max-h" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">✅ 最高 58≤60cm</span>
+            <span id="badge-uphill" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">✅ 上坡 +4.5≥3cm</span>
+            <span class="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 font-semibold">🌀 双螺旋+多重减速</span>
+            <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">📄 14/15张卡纸</span>
+        </div>
+    </header>
+
+    <!-- 左侧：实时遥测、赛规四轨道图例 & 15张卡纸裁剪攻略抽屉 -->
+    <aside id="hud-left" class="fixed top-36 xl:top-24 left-3 z-20 w-64 sm:w-72 flex flex-col gap-2 pointer-events-none max-h-[calc(100vh-13rem)] transition-all duration-300">
+        <!-- 实时计时与得分仪表盘 -->
+        <div class="glass-panel rounded-2xl p-3 pointer-events-auto">
+            <div class="flex justify-between items-center mb-1.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">比赛计时器 & 预估得分</span>
+                <span id="status-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">准备就绪</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-2 my-1.5">
+                <div class="bg-slate-900 text-white rounded-xl p-2 text-center">
+                    <div class="text-[10px] text-slate-400">运行时间 (≥7s达标)</div>
+                    <div id="timer-display" class="text-xl sm:text-2xl font-black font-mono tracking-tight text-amber-400 mt-0.5">0.00<span class="text-xs font-normal text-slate-300 ml-0.5">s</span></div>
+                </div>
+                <div class="bg-blue-600 text-white rounded-xl p-2 text-center">
+                    <div class="text-[10px] text-blue-200">计时项得分</div>
+                    <div id="score-display" class="text-xl sm:text-2xl font-black font-mono tracking-tight mt-0.5">0.0<span class="text-xs font-normal text-blue-200 ml-0.5">分</span></div>
+                </div>
+            </div>
+
+            <!-- 遥测细节 -->
+            <div class="grid grid-cols-3 gap-1 text-center bg-slate-100/90 rounded-xl p-1.5 text-[11px]">
+                <div>
+                    <div class="text-[10px] text-slate-500">当前路段</div>
+                    <div id="stage-display" class="font-bold text-slate-800 truncate mt-0.5">起点蓄能</div>
+                </div>
+                <div class="border-x border-slate-200">
+                    <div class="text-[10px] text-slate-500">距底板高度</div>
+                    <div id="height-display" class="font-bold text-slate-800 font-mono mt-0.5">58.0 cm</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-500">瞬时速度</div>
+                    <div id="speed-display" class="font-bold text-slate-800 font-mono mt-0.5">0 cm/s</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 轨道图例 & 15张卡纸裁剪方案切换选项卡 -->
+        <div class="glass-panel rounded-2xl p-3 pointer-events-auto hidden sm:flex flex-col overflow-hidden">
+            <div class="flex border-b border-slate-200 pb-1.5 mb-2 gap-1">
+                <button onclick="switchLeftTab('legend')" id="ltab-legend" class="flex-1 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white transition">轨道结构图例</button>
+                <button onclick="switchLeftTab('cutplan')" id="ltab-cutplan" class="flex-1 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">15张卡纸裁剪单</button>
+            </div>
+
+            <!-- 子面板 1：轨道结构图例 -->
+            <div id="panel-legend" class="space-y-1.5 text-xs overflow-y-auto custom-scroll pr-0.5">
+                <div class="flex items-center justify-between p-1.5 rounded-lg bg-rose-50/90 border border-rose-100">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                        <span class="font-semibold text-rose-900">① 直线加速轨道</span>
+                    </div>
+                    <span id="leg-straight" class="text-[10px] text-rose-700 font-mono">58→25cm 俯冲蓄能</span>
+                </div>
+                <div class="flex items-center justify-between p-1.5 rounded-lg bg-amber-50/90 border border-amber-100">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                        <span class="font-semibold text-amber-900">② 竖直回环轨道</span>
+                    </div>
+                    <span id="leg-loop" class="text-[10px] text-amber-700 font-mono">Ø14cm 竖直回环</span>
+                </div>
+                <div class="flex items-center justify-between p-1.5 rounded-lg bg-emerald-50/90 border border-emerald-100">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span class="font-semibold text-emerald-900">③ 上坡爬升轨道</span>
+                    </div>
+                    <span id="leg-uphill" class="text-[10px] text-emerald-700 font-mono">25→29.5cm (+4.5cm)</span>
+                </div>
+                <div class="flex items-center justify-between p-1.5 rounded-lg bg-sky-50/90 border border-sky-100">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+                        <span class="font-semibold text-sky-900">④ 两组螺旋轨道</span>
+                    </div>
+                    <span id="leg-spiral" class="text-[10px] text-sky-700 font-mono">①锥形漏斗 + ②圆柱螺旋</span>
+                </div>
+                <div class="flex items-center justify-between p-1.5 rounded-lg bg-purple-50/90 border border-purple-100">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-purple-600 shrink-0"></span>
+                        <span class="font-semibold text-purple-900">⑤ 物理减速机构</span>
+                    </div>
+                    <span id="leg-decel" class="text-[10px] text-purple-700 font-mono">交错挡板“之”字减速槽</span>
+                </div>
+            </div>
+
+            <!-- 子面板 2：15张卡纸裁剪方案明细 -->
+            <div id="panel-cutplan" class="hidden space-y-2 text-[11px] text-slate-700 overflow-y-auto custom-scroll pr-1 leading-relaxed"></div>
+        </div>
+    </aside>
+
+    <!-- 右侧：视角切换与渲染开关 -->
+    <aside id="hud-right" class="fixed top-36 xl:top-24 right-3 z-20 flex flex-col gap-2 pointer-events-none transition-all duration-300">
+        <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-col gap-1">
+            <div class="text-[10px] font-bold text-slate-400 uppercase px-2 pt-0.5">观察视角</div>
+            <button onclick="setCameraView('free')" id="btn-view-free" class="view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white transition flex items-center gap-1.5">
+                🎥 3D 全景视角
+            </button>
+            <button onclick="setCameraView('decel')" id="btn-view-decel" class="view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white text-slate-700 transition flex items-center gap-1.5">
+                🔍 减速机构特写
+            </button>
+            <button onclick="setCameraView('front')" id="btn-view-front" class="view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white text-slate-700 transition flex items-center gap-1.5">
+                📐 正视图 (画图纸用)
+            </button>
+            <button onclick="setCameraView('top')" id="btn-view-top" class="view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white text-slate-700 transition flex items-center gap-1.5">
+                🗺️ 俯视图 (画图纸用)
+            </button>
+            <button onclick="setCameraView('fpv')" id="btn-view-fpv" class="view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white text-slate-700 transition flex items-center gap-1.5">
+                🔮 玻璃珠第一视角
+            </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-2.5 pointer-events-auto flex flex-col gap-1.5 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="toggle-color-mode" checked class="rounded text-blue-600 focus:ring-0">
+                <span class="font-medium text-slate-700">赛规轨道彩色标示</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="toggle-dimensions" checked class="rounded text-blue-600 focus:ring-0">
+                <span class="font-medium text-slate-700">显示尺寸与标签</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="toggle-supports" checked class="rounded text-blue-600 focus:ring-0">
+                <span class="font-medium text-slate-700">显示卡纸立柱架</span>
+            </label>
+        </div>
+    </aside>
+
+    <!-- 底部交互控制栏 -->
+    <footer id="hud-footer" class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none transition-all duration-300">
+        <div class="glass-panel rounded-2xl p-2.5 sm:px-4 sm:py-2.5 pointer-events-auto w-full max-w-4xl flex flex-col sm:flex-row items-center gap-3">
+            <!-- 释放与重置按钮 -->
+            <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <button onclick="toggleSimulation()" id="btn-play" class="flex-1 sm:flex-initial px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-1.5">
+                    <span id="play-icon">▶</span>
+                    <span id="play-text">释放玻璃珠</span>
+                </button>
+                <button onclick="resetSimulation()" class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-800 font-semibold text-sm transition">
+                    ↺ 重置
+                </button>
+            </div>
+
+            <!-- 减速机构实验调节滑块 -->
+            <div class="flex-1 w-full flex flex-col gap-1 border-t sm:border-t-0 sm:border-l border-slate-200/80 pt-2 sm:pt-0 sm:pl-4">
+                <div class="flex justify-between items-center text-[11px]">
+                    <span id="slider-title" class="font-semibold text-slate-700">🧪 交错挡板间距 / 减速槽坡度实验：</span>
+                    <span id="friction-label" class="font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">黄金高分节奏 (目标 ~12.8s · 59分+)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-500 shrink-0">较陡/开口宽</span>
+                    <input type="range" id="friction-slider" min="0.7" max="1.45" step="0.05" value="1.05" class="w-full">
+                    <span class="text-[10px] text-slate-500 shrink-0">过密易卡珠</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 中心结果提示框 -->
+    <div id="toast-box" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900/95 text-white px-6 py-4 rounded-2xl shadow-2xl border border-slate-700 text-center max-w-sm backdrop-blur-md">
+            <div id="toast-title" class="text-lg font-extrabold text-amber-400"></div>
+            <div id="toast-desc" class="text-xs text-slate-200 mt-1.5 leading-relaxed"></div>
+        </div>
+    </div>
+
+    <script>
+        // 顺序加载外部脚本的通用工具（带多 CDN 自动备选）
+        function loadScriptSequential(urls) {
+            return new Promise((resolve, reject) => {
+                let idx = 0;
+                function tryNext() {
+                    if (idx >= urls.length) {
+                        reject(new Error('All script URLs failed'));
+                        return;
+                    }
+                    const s = document.createElement('script');
+                    s.src = urls[idx++];
+                    s.async = true;
+                    s.onload = () => resolve();
+                    s.onerror = () => tryNext();
+                    document.head.appendChild(s);
+                }
+                tryNext();
+            });
+        }
+
+        // 全局状态与场景对象
+        let scene, camera, renderer, controls;
+        let activeWorldGroup = null;
+        let supportGroup = null;
+        let dimensionGroup = null;
+        let marbleMesh = null;
+        let trailLine = null;
+        let labelElements = [];
+
+        const MAX_TRAIL = 120;
+        let trailPositions = [];
+        let trackCurve = null;
+        let totalCurveLength = 1;
+        let segmentMetadata = [];
+
+        let isRunning = false;
+        let isFinished = false;
+        let simTime = 0;
+        let currentDistance = 0;
+        let currentSpeed = 12.0;
+        let frictionFactor = 1.05;
+
+        let currentDesign = 'A';
+        let currentViewMode = 'free';
+        let colorHighlightMode = true;
+        let isHudHidden = false;
+
+        // 一键隐藏/展开所有四周悬浮控制板块
+        function toggleAllPanels() {
+            isHudHidden = !isHudHidden;
+            const panels = ['hud-header', 'hud-left', 'hud-right', 'hud-footer'];
+            panels.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.style.opacity = isHudHidden ? '0' : '1';
+                    el.style.visibility = isHudHidden ? 'hidden' : 'visible';
+                }
+            });
+
+            const icon = document.getElementById('hud-toggle-icon');
+            const text = document.getElementById('hud-toggle-text');
+            const btn = document.getElementById('btn-toggle-hud');
+            if (isHudHidden) {
+                icon.textContent = '👁️';
+                text.textContent = '显示面板';
+                btn.classList.add('bg-slate-900', 'text-white');
+                btn.classList.remove('text-slate-800');
+            } else {
+                icon.textContent = '🙈';
+                text.textContent = '隐藏面板';
+                btn.classList.remove('bg-slate-900', 'text-white');
+                btn.classList.add('text-slate-800');
+            }
+        }
+
+        // 获取赛规颜色或真实卡纸色
+        function getStageColor(stageIdx) {
+            if (!colorHighlightMode) return 0xd2a679;
+            const palette = [
+                0xf43f5e, // 0: 直线加速 (红)
+                0xf59e0b, // 1: 竖直回环 (橙)
+                0x10b981, // 2: 上坡爬升 / 连接轨 (绿)
+                0x0ea5e9, // 3: 双螺旋轨道 (蓝)
+                0x9333ea, // 4: 交错挡板 / 钉阵减速 (紫)
+                0x64748b  // 5: 终点缓冲直道 (灰)
+            ];
+            return palette[stageIdx] !== undefined ? palette[stageIdx] : 0xd2a679;
+        }
+
+        // 按轨道段独立构建高密度 U 型槽几何体（修复竖直回环法线翻转撕裂问题）
+        function buildTrackSegmentMesh(points, stageIdx, width = 3.4, wallHeight = 1.65, fixedSideAxis = null) {
+            if (!points || points.length < 2) return;
+            const curve = new THREE.CatmullRomCurve3(points);
+            const steps = Math.max(32, points.length * 5);
+            const sampled = curve.getSpacedPoints(steps);
+
+            const halfW = width / 2;
+            const positions = [];
+            const indices = [];
+
+            for (let i = 0; i < sampled.length; i++) {
+                const p = sampled[i];
+                const tangent = curve.getTangentAt(i / steps).normalize();
+                let right, normal;
+                if (fixedSideAxis) {
+                    // 竖直回环使用固定侧向轴，彻底消除顶部/底部万向锁翻转撕裂
+                    right = fixedSideAxis.clone().normalize();
+                    normal = new THREE.Vector3().crossVectors(right, tangent).normalize();
+                } else {
+                    let up = new THREE.Vector3(0, 1, 0);
+                    if (Math.abs(tangent.dot(up)) > 0.96) {
+                        up = new THREE.Vector3(0, 0, 1);
+                    }
+                    right = new THREE.Vector3().crossVectors(tangent, up).normalize();
+                    normal = new THREE.Vector3().crossVectors(right, tangent).normalize();
+                }
+
+                const pLeftTop = p.clone().addScaledVector(right, -halfW).addScaledVector(normal, wallHeight);
+                const pLeftBot = p.clone().addScaledVector(right, -halfW);
+                const pRightBot = p.clone().addScaledVector(right, halfW);
+                const pRightTop = p.clone().addScaledVector(right, halfW).addScaledVector(normal, wallHeight);
+
+                positions.push(
+                    pLeftTop.x, pLeftTop.y, pLeftTop.z,
+                    pLeftBot.x, pLeftBot.y, pLeftBot.z,
+                    pRightBot.x, pRightBot.y, pRightBot.z,
+                    pRightTop.x, pRightTop.y, pRightTop.z
+                );
+
+                if (i < sampled.length - 1) {
+                    const row1 = i * 4;
+                    const row2 = (i + 1) * 4;
+                    for (let seg = 0; seg < 3; seg++) {
+                        const a = row1 + seg;
+                        const b = row1 + seg + 1;
+                        const c = row2 + seg;
+                        const d = row2 + seg + 1;
+                        indices.push(a, c, b);
+                        indices.push(b, c, d);
+                    }
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: getStageColor(stageIdx),
+                roughness: 0.48,
+                metalness: 0.05,
+                side: THREE.DoubleSide
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            activeWorldGroup.add(mesh);
+        }
+
+        // 构建笔直交错挡板宽直槽（绿箭头外侧壁全封闭，红箭头衔接绿色轨道的内侧壁留出 3.6cm 出珠口）
+        function buildStraightChuteShell(startPt, endPt, chuteWidth = 8.4, baffleCount = 6, exitOnPositiveLocalX = true) {
+            const dir = new THREE.Vector3().subVectors(endPt, startPt);
+            const length = dir.length();
+            const mid = new THREE.Vector3().addVectors(startPt, endPt).multiplyScalar(0.5);
+
+            const chuteGroup = new THREE.Group();
+            chuteGroup.position.copy(mid);
+            chuteGroup.lookAt(endPt);
+
+            const wallH = 2.2;
+            const wallT = 0.35;
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: colorHighlightMode ? 0xf8fafc : 0xe5c39c,
+                roughness: 0.65
+            });
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: colorHighlightMode ? 0x9333ea : 0xb88c56,
+                roughness: 0.5
+            });
+
+            // 槽底板
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(chuteWidth, 0.3, length), floorMat);
+            floor.receiveShadow = true;
+            chuteGroup.add(floor);
+
+            // 出口缺口宽度 3.6cm（仅留给衔接绿色连接轨的一侧，另一侧全程封闭）
+            const exitGap = 3.6;
+            const openSideLen = Math.max(2, length - exitGap);
+            const openSideCenterZ = -exitGap / 2;
+
+            // +X 侧壁
+            const posXLen = exitOnPositiveLocalX ? openSideLen : length;
+            const posXZ = exitOnPositiveLocalX ? openSideCenterZ : 0;
+            const posXWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, posXLen), wallMat);
+            posXWall.position.set(chuteWidth / 2 - wallT / 2, wallH / 2, posXZ);
+            posXWall.castShadow = true;
+            chuteGroup.add(posXWall);
+
+            // -X 侧壁
+            const negXLen = exitOnPositiveLocalX ? length : openSideLen;
+            const negXZ = exitOnPositiveLocalX ? 0 : openSideCenterZ;
+            const negXWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, negXLen), wallMat);
+            negXWall.position.set(-chuteWidth / 2 + wallT / 2, wallH / 2, negXZ);
+            negXWall.castShadow = true;
+            chuteGroup.add(negXWall);
+
+            // 末端正面封口端板（完全闭合，防冲出）
+            const endPlug = new THREE.Mesh(new THREE.BoxGeometry(chuteWidth, wallH, wallT), wallMat);
+            endPlug.position.set(0, wallH / 2, length / 2 - wallT / 2);
+            endPlug.castShadow = true;
+            chuteGroup.add(endPlug);
+
+            // 内部交错斜向挡板（恢复最初稳定比例与位置）
+            const baffleLen = chuteWidth * 0.56;
+            const usableLen = length - 5.2;
+            for (let i = 0; i < baffleCount; i++) {
+                const frac = (i + 0.5) / baffleCount;
+                const zPos = -length / 2 + 2.4 + frac * usableLen;
+                const fromPosX = (i % 2 === 0);
+                const baffle = createCrispBaffleMesh(baffleLen, wallH - 0.1, 0.35);
+
+                const xAnchor = fromPosX
+                    ? (chuteWidth / 2 - baffleLen * 0.46)
+                    : (-chuteWidth / 2 + baffleLen * 0.46);
+                baffle.position.set(xAnchor, (wallH - 0.1) / 2 + 0.15, zPos);
+                baffle.rotation.y = fromPosX ? 0.38 : -0.38;
+                chuteGroup.add(baffle);
+            }
+
+            activeWorldGroup.add(chuteGroup);
+        }
+
+        // 统一注册全部轨道段并构建平滑物理曲线
+        function finalizeTrackSegments(segments) {
+            const allPoints = [];
+            segmentMetadata = [];
+
+            segments.forEach(seg => {
+                // 若标记为 visualSkip（如直槽内部纯物理折返轨迹），则不渲染多余内槽网格，避免穿透直槽挡板
+                if (!seg.visualSkip) {
+                    buildTrackSegmentMesh(
+                        seg.points,
+                        seg.stageIdx,
+                        seg.width || 3.4,
+                        seg.wallHeight || 1.65,
+                        seg.fixedSideAxis || null
+                    );
+                }
+                seg.points.forEach((pt, idx) => {
+                    if (allPoints.length > 0 && idx === 0 && allPoints[allPoints.length - 1].distanceTo(pt) < 0.05) {
+                        return;
+                    }
+                    allPoints.push(pt);
+                    segmentMetadata.push({ stageIdx: seg.stageIdx });
+                });
+            });
+
+            trackCurve = new THREE.CatmullRomCurve3(allPoints);
+            totalCurveLength = trackCurve.getLength();
+        }
+
+        // 创建亮顶边斜向卡纸挡板
+        function createCrispBaffleMesh(len, height, thickness) {
+            const grp = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: colorHighlightMode ? 0x9333ea : 0xc69863,
+                roughness: 0.5
+            });
+            const topMat = new THREE.MeshStandardMaterial({
+                color: colorHighlightMode ? 0xfacc15 : 0xffffff,
+                roughness: 0.35
+            });
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(len, height, thickness), bodyMat);
+            body.castShadow = true;
+            body.receiveShadow = true;
+            grp.add(body);
+
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(len + 0.08, 0.28, thickness + 0.14), topMat);
+            cap.position.y = height / 2 + 0.1;
+            grp.add(cap);
+
+            return grp;
+        }
+
+        // 添加卡纸立柱及底部防倒十字脚
+        function addCardboardPillar(x, yTop, z, radius = 1.1) {
+            if (yTop <= 0.5) return;
+            const mat = new THREE.MeshStandardMaterial({ color: 0xdec098, roughness: 0.7 });
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.8, yTop, radius * 1.8), mat);
+            pillar.position.set(x, yTop / 2, z);
+            pillar.castShadow = true;
+            pillar.receiveShadow = true;
+            supportGroup.add(pillar);
+
+            // 底部十字防倒脚
+            const footMat = new THREE.MeshStandardMaterial({ color: 0xeed5ae, roughness: 0.7 });
+            const foot1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 4.2, 0.22, radius * 1.4), footMat);
+            foot1.position.set(x, 0.11, z);
+            const foot2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.4, 0.22, radius * 4.2), footMat);
+            foot2.position.set(x, 0.11, z);
+            supportGroup.add(foot1, foot2);
+        }
+
+        // 添加终点集珠盒
+        function buildCatcherBox(x, y, z) {
+            const boxGrp = new THREE.Group();
+            boxGrp.position.set(x, y, z);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
+
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.4, 6.5), mat);
+            floor.position.y = 0.2;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.0, 0.4), mat);
+            back.position.set(0, 1.5, 3.05);
+            const left = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.0, 6.5), mat);
+            left.position.set(-3.05, 1.5, 0);
+            const right = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.0, 6.5), mat);
+            right.position.set(3.05, 1.5, 0);
+
+            boxGrp.add(floor, back, left, right);
+            activeWorldGroup.add(boxGrp);
+            addLabel3D(new THREE.Vector3(x, y + 4.2, z), '🏁 终点集珠盒', 'bg-slate-900 text-white');
+        }
+
+        // 添加 3D 悬浮标签
+        function addLabel3D(pos3d, text, badgeClass = 'bg-slate-800 text-white') {
+            const layer = document.getElementById('labels-layer');
+            const div = document.createElement('div');
+            div.className = `label-3d px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold shadow-md whitespace-nowrap ${badgeClass}`;
+            div.textContent = text;
+            layer.appendChild(div);
+            labelElements.push({ el: div, pos: pos3d.clone() });
+        }
+
+        // 方案 A：双塔漏斗·折返挡板型
+        function buildDesignA() {
+            const segments = [];
+
+            // ① 直线加速段 (58cm -> 25cm)，严格延伸到回环底部起点 (-1, 25, -22)
+            const s1 = [
+                new THREE.Vector3(-22, 58, -22),
+                new THREE.Vector3(-12, 40, -22),
+                new THREE.Vector3(-1, 25, -22)
+            ];
+            segments.push({ stageIdx: 0, points: s1 });
+            addCardboardPillar(-22, 57.5, -22, 1.2);
+            addCardboardPillar(-6, 30.5, -22, 1.1);
+            addLabel3D(new THREE.Vector3(-22, 60.5, -22), '🚀 起点 58cm (≤60cm)', 'bg-rose-600 text-white');
+
+            // ② 竖直回环轨道 (Ø14cm)，使用固定侧向轴避免翻转撕裂
+            const s2 = [];
+            const loopCx = -1, loopCy = 32, loopR = 7;
+            for (let i = 0; i <= 32; i++) {
+                const ang = -Math.PI / 2 + (i / 32) * Math.PI * 2;
+                const zOff = -22 + (i / 32) * 2.6;
+                s2.push(new THREE.Vector3(loopCx + Math.cos(ang) * loopR, loopCy + Math.sin(ang) * loopR, zOff));
+            }
+            segments.push({ stageIdx: 1, points: s2, fixedSideAxis: new THREE.Vector3(0, 0, 1) });
+            addLabel3D(new THREE.Vector3(-1, 41.5, -20.8), '🔄 竖直回环 Ø14cm', 'bg-amber-600 text-white');
+
+            // ③ 上坡爬升轨道 (25cm -> 29.5cm, 落差 +4.5cm >= 3cm)，首尾精确对接回环出口与第一螺旋起点
+            const fCx = 16, fCz = -11;
+            const funnelStartPt = new THREE.Vector3(fCx, 29.5, fCz - 9.5);
+            const s3 = [
+                s2[s2.length - 1].clone(),
+                new THREE.Vector3(4, 27.2, -19.8),
+                new THREE.Vector3(10, 29.5, -20.2),
+                funnelStartPt.clone()
+            ];
+            segments.push({ stageIdx: 2, points: s3 });
+            addCardboardPillar(10, 29.0, -20.2, 1.1);
+            addLabel3D(new THREE.Vector3(6, 32.5, -19.8), '⛰️ 上坡 +4.5cm (≥3cm)', 'bg-emerald-600 text-white');
+
+            // ④ 第一螺旋：锥形漏斗螺旋 (2.25圈)
+            const s4 = [];
+            const fSteps = 48;
+            for (let i = 0; i <= fSteps; i++) {
+                const t = i / fSteps;
+                const ang = -Math.PI / 2 + t * Math.PI * 4.5;
+                const r = 9.5 - t * 4.2;
+                const y = 29.5 - t * 12.5;
+                s4.push(new THREE.Vector3(fCx + Math.cos(ang) * r, y, fCz + Math.sin(ang) * r));
+            }
+            segments.push({ stageIdx: 3, points: s4 });
+            addCardboardPillar(fCx, 24, fCz, 1.4);
+            addLabel3D(new THREE.Vector3(fCx, 31.5, fCz), '🌀 第一螺旋：锥形漏斗', 'bg-sky-600 text-white');
+
+            // ⑤ 交错挡板“之”字减速直槽（入口紧贴第一螺旋末点，确保无缝衔接）
+            const spiral1End = s4[s4.length - 1].clone();
+            const chuteStart = new THREE.Vector3(16, spiral1End.y - 0.2, spiral1End.z + 1.5);
+            const chuteEnd = new THREE.Vector3(16, 9.2, 21);
+            buildStraightChuteShell(chuteStart, chuteEnd, 8.4, 6, true);
+            addCardboardPillar(16, chuteStart.y - 0.5, chuteStart.z, 1.1);
+            addCardboardPillar(16, 8.6, 21, 1.1);
+            addLabel3D(new THREE.Vector3(16, 16.5, 8.5), '⚡ 交错挡板“之”字槽', 'bg-purple-600 text-white');
+
+            const s5 = [spiral1End, chuteStart.clone()];
+            for (let i = 0; i < 6; i++) {
+                const frac = (i + 0.5) / 6;
+                const zPos = chuteStart.z + 2.4 + frac * (chuteEnd.z - chuteStart.z - 5.2);
+                const yPos = THREE.MathUtils.lerp(chuteStart.y, chuteEnd.y, frac) + 0.35;
+                const xSwing = (i % 2 === 0) ? (chuteStart.x - 1.9) : (chuteStart.x + 1.9);
+                s5.push(new THREE.Vector3(xSwing, yPos, zPos));
+            }
+            const sideExitPt = new THREE.Vector3(chuteEnd.x - 4.0, chuteEnd.y + 0.25, chuteEnd.z - 1.8);
+            s5.push(sideExitPt);
+            segments.push({ stageIdx: 4, points: s5, visualSkip: true });
+
+            // ⑥ 第二螺旋：圆柱螺旋塔 (1.75圈)
+            const s6 = [];
+            const t2Cx = -12, t2Cz = 12;
+            const t2Steps = 36;
+            for (let i = 0; i <= t2Steps; i++) {
+                const t = i / t2Steps;
+                const ang = Math.PI * 0.25 + t * Math.PI * 3.5;
+                const r = 8.5;
+                const y = 7.2 - t * 4.8;
+                s6.push(new THREE.Vector3(t2Cx + Math.cos(ang) * r, y, t2Cz + Math.sin(ang) * r));
+            }
+
+            // 绿色连接过渡轨道（首尾严格对齐侧向出珠口与第二螺旋起点）
+            const sConnect = [
+                sideExitPt.clone(),
+                new THREE.Vector3(6, 8.2, 21.2),
+                s6[0].clone()
+            ];
+            segments.push({ stageIdx: 2, points: sConnect });
+            segments.push({ stageIdx: 3, points: s6 });
+            addCardboardPillar(t2Cx, 8.5, t2Cz, 1.5);
+            addLabel3D(new THREE.Vector3(t2Cx, 10.5, t2Cz), '🌀 第二螺旋塔 (1.75圈)', 'bg-sky-700 text-white');
+
+            // ⑦ 终点缓冲直线段
+            const lastSpiralPt = s6[s6.length - 1];
+            const s7 = [
+                lastSpiralPt.clone(),
+                new THREE.Vector3(2, 1.5, 22),
+                new THREE.Vector3(7, 1.0, 22)
+            ];
+            segments.push({ stageIdx: 5, points: s7 });
+            buildCatcherBox(10.2, 0, 22);
+
+            finalizeTrackSegments(segments);
+        }
+
+        // 方案 B：错层双螺旋·钉阵波浪型
+        function buildDesignB() {
+            const segments = [];
+
+            // ① 顶层三圈大螺旋漏斗起跑 (57cm -> 35cm)
+            const s1 = [];
+            const topCx = -14, topCz = -14;
+            for (let i = 0; i <= 54; i++) {
+                const t = i / 54;
+                const ang = t * Math.PI * 5.2;
+                const r = 11.5 - t * 5.5;
+                const y = 57 - t * 22;
+                s1.push(new THREE.Vector3(topCx + Math.cos(ang) * r, y, topCz + Math.sin(ang) * r));
+            }
+            segments.push({ stageIdx: 3, points: s1 });
+            addCardboardPillar(topCx, 56, topCz, 1.6);
+            addLabel3D(new THREE.Vector3(topCx, 59.5, topCz), '🚀 顶层漏斗起点 57cm', 'bg-sky-600 text-white');
+
+            // 俯冲直线加速 (35cm -> 20cm)，精确接至回环底部起点 (8.5, 20, -21)
+            const s2 = [
+                s1[s1.length - 1].clone(),
+                new THREE.Vector3(-1, 27, -21),
+                new THREE.Vector3(8.5, 20, -21)
+            ];
+            segments.push({ stageIdx: 0, points: s2 });
+
+            // ② 竖直回环 (Ø13cm)，使用固定侧向轴避免撕裂
+            const s3 = [];
+            const loopCx = 8.5, loopCy = 26.5, loopR = 6.5;
+            for (let i = 0; i <= 32; i++) {
+                const ang = -Math.PI / 2 + (i / 32) * Math.PI * 2;
+                const zOff = -21 + (i / 32) * 2.4;
+                s3.push(new THREE.Vector3(loopCx + Math.cos(ang) * loopR, loopCy + Math.sin(ang) * loopR, zOff));
+            }
+            segments.push({ stageIdx: 1, points: s3, fixedSideAxis: new THREE.Vector3(0, 0, 1) });
+            addLabel3D(new THREE.Vector3(loopCx, 35.5, -20), '🔄 竖直回环 Ø13cm', 'bg-amber-600 text-white');
+
+            // ④ 第二组圆柱螺旋塔 (2圈)
+            const s5 = [];
+            const sp2Cx = 16, sp2Cz = -5;
+            for (let i = 0; i <= 40; i++) {
+                const t = i / 40;
+                const ang = -Math.PI / 2 + t * Math.PI * 4.0;
+                const r = 8.2;
+                const y = 24.0 - t * 13.5;
+                s5.push(new THREE.Vector3(sp2Cx + Math.cos(ang) * r, y, sp2Cz + Math.sin(ang) * r));
+            }
+
+            // ③ 上坡爬升 (+4.0cm >= 3cm)，首尾精确连接回环出口与第二螺旋起点
+            const s4 = [
+                s3[s3.length - 1].clone(),
+                new THREE.Vector3(12.5, 22.2, -16.5),
+                s5[0].clone()
+            ];
+            segments.push({ stageIdx: 2, points: s4 });
+            segments.push({ stageIdx: 3, points: s5 });
+            addCardboardPillar(16, 23.5, -13.2, 1.1);
+            addLabel3D(new THREE.Vector3(14, 27, -17), '⛰️ 上坡 +4.0cm', 'bg-emerald-600 text-white');
+            addCardboardPillar(sp2Cx, 23, sp2Cz, 1.4);
+            addLabel3D(new THREE.Vector3(sp2Cx, 25.5, sp2Cz), '🌀 第二螺旋塔 (2圈)', 'bg-sky-700 text-white');
+
+            // ⑤ 波浪弯道 + 钉阵减速板
+            const pegStart = new THREE.Vector3(14, 10.2, 6);
+            const pegEnd = new THREE.Vector3(-12, 3.2, 18);
+            const pegMid = new THREE.Vector3().addVectors(pegStart, pegEnd).multiplyScalar(0.5);
+            const pegLen = pegStart.distanceTo(pegEnd);
+
+            const pegBoardGrp = new THREE.Group();
+            pegBoardGrp.position.copy(pegMid);
+            pegBoardGrp.lookAt(pegEnd);
+
+            const boardMat = new THREE.MeshStandardMaterial({ color: colorHighlightMode ? 0xf3e8ff : 0xe5c39c, roughness: 0.6 });
+            const sideMat = new THREE.MeshStandardMaterial({ color: colorHighlightMode ? 0x9333ea : 0xb88c56, roughness: 0.5 });
+            const pinMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+
+            const board = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.3, pegLen), boardMat);
+            const wL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.0, pegLen), sideMat);
+            wL.position.set(-4.1, 1.0, 0);
+            const wR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.0, pegLen), sideMat);
+            wR.position.set(4.1, 1.0, 0);
+            pegBoardGrp.add(board, wL, wR);
+
+            // 15根立柱钉阵
+            for (let r = 0; r < 5; r++) {
+                const zP = -pegLen / 2 + 3.2 + r * ((pegLen - 6.4) / 4);
+                const cols = (r % 2 === 0) ? [-2.2, 0, 2.2] : [-1.2, 1.2];
+                cols.forEach(xP => {
+                    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 2.1, 10), pinMat);
+                    pin.position.set(xP, 1.05, zP);
+                    pegBoardGrp.add(pin);
+                });
+            }
+            activeWorldGroup.add(pegBoardGrp);
+            addCardboardPillar(14, 9.8, 6, 1.1);
+            addCardboardPillar(-12, 2.8, 18, 1.1);
+            addLabel3D(new THREE.Vector3(1, 11, 12), '📌 15钉阵波浪减速板', 'bg-purple-600 text-white');
+
+            const s6 = [s5[s5.length - 1].clone(), pegStart.clone()];
+            for (let i = 1; i <= 8; i++) {
+                const f = i / 8;
+                const basePt = new THREE.Vector3().lerpVectors(pegStart, pegEnd, f);
+                const wave = Math.sin(f * Math.PI * 5) * 1.4;
+                s6.push(new THREE.Vector3(basePt.x + wave * 0.4, basePt.y + 0.3, basePt.z + wave));
+            }
+            segments.push({ stageIdx: 4, points: s6, visualSkip: true });
+
+            // 终点段
+            const s7 = [pegEnd.clone(), new THREE.Vector3(-18, 1.2, 21)];
+            segments.push({ stageIdx: 5, points: s7 });
+            buildCatcherBox(-21, 0, 22);
+
+            finalizeTrackSegments(segments);
+        }
+
+        // 方案 C：双螺旋塔·极简四挡板型
+        function buildDesignC() {
+            const segments = [];
+
+            // ① 直线加速段 (57cm -> 24cm)，严格延伸到回环起点 (-1, 24, -21)
+            const s1 = [
+                new THREE.Vector3(-21, 57, -21),
+                new THREE.Vector3(-11, 40, -21),
+                new THREE.Vector3(-1, 24, -21)
+            ];
+            segments.push({ stageIdx: 0, points: s1 });
+            addCardboardPillar(-21, 56.5, -21, 1.2);
+            addCardboardPillar(-6, 30.0, -21, 1.1);
+            addLabel3D(new THREE.Vector3(-21, 59.5, -21), '🚀 起点 57cm', 'bg-rose-600 text-white');
+
+            // ② 竖直回环 (Ø14cm)，使用固定侧向轴避免撕裂
+            const s2 = [];
+            const loopCx = -1, loopCy = 31, loopR = 7;
+            for (let i = 0; i <= 32; i++) {
+                const ang = -Math.PI / 2 + (i / 32) * Math.PI * 2;
+                const zOff = -21 + (i / 32) * 2.6;
+                s2.push(new THREE.Vector3(loopCx + Math.cos(ang) * loopR, loopCy + Math.sin(ang) * loopR, zOff));
+            }
+            segments.push({ stageIdx: 1, points: s2, fixedSideAxis: new THREE.Vector3(0, 0, 1) });
+            addLabel3D(new THREE.Vector3(-1, 40.5, -19.8), '🔄 竖直回环 Ø14cm', 'bg-amber-600 text-white');
+
+            // ④ 右螺旋塔 (2圈对称圆柱)
+            const s4 = [];
+            const rCx = 16, rCz = -10;
+            for (let i = 0; i <= 40; i++) {
+                const t = i / 40;
+                const ang = -Math.PI / 2 + t * Math.PI * 4.0;
+                const r = 8.8;
+                const y = 28.5 - t * 12.0;
+                s4.push(new THREE.Vector3(rCx + Math.cos(ang) * r, y, rCz + Math.sin(ang) * r));
+            }
+
+            // ③ 上坡爬升 (+4.5cm >= 3cm)，首尾精确连接回环出口与右螺旋塔顶部起点
+            const s3 = [
+                s2[s2.length - 1].clone(),
+                new THREE.Vector3(4, 26.5, -18.7),
+                new THREE.Vector3(10, 28.5, -18.8),
+                s4[0].clone()
+            ];
+            segments.push({ stageIdx: 2, points: s3 });
+            segments.push({ stageIdx: 3, points: s4 });
+            addCardboardPillar(10, 28.0, -18.8, 1.1);
+            addLabel3D(new THREE.Vector3(5, 31.5, -18.6), '⛰️ 上坡 +4.5cm', 'bg-emerald-600 text-white');
+            addCardboardPillar(rCx, 27.5, rCz, 1.4);
+            addLabel3D(new THREE.Vector3(rCx, 30.5, rCz), '🌀 右螺旋塔 (2圈)', 'bg-sky-600 text-white');
+
+            // ⑤ 极简 4 挡板宽直槽（入口紧贴右螺旋末点，确保完全闭合）
+            const rightSpiralEnd = s4[s4.length - 1].clone();
+            const chuteStart = new THREE.Vector3(16, rightSpiralEnd.y - 0.2, rightSpiralEnd.z + 1.2);
+            const chuteEnd = new THREE.Vector3(16, 9.5, 21);
+            buildStraightChuteShell(chuteStart, chuteEnd, 8.8, 4, true);
+            addCardboardPillar(16, chuteStart.y - 0.5, chuteStart.z, 1.1);
+            addCardboardPillar(16, 9.0, 21, 1.1);
+            addLabel3D(new THREE.Vector3(16, 16.5, 10), '⚡ 极简4挡板减速槽', 'bg-purple-600 text-white');
+
+            const s5 = [rightSpiralEnd, chuteStart.clone()];
+            for (let i = 0; i < 4; i++) {
+                const frac = (i + 0.5) / 4;
+                const zPos = chuteStart.z + 2.4 + frac * (chuteEnd.z - chuteStart.z - 5.2);
+                const yPos = THREE.MathUtils.lerp(chuteStart.y, chuteEnd.y, frac) + 0.35;
+                const xSwing = (i % 2 === 0) ? (chuteStart.x - 2.0) : (chuteStart.x + 2.0);
+                s5.push(new THREE.Vector3(xSwing, yPos, zPos));
+            }
+            const exitPt = new THREE.Vector3(chuteEnd.x - 4.0, chuteEnd.y + 0.25, chuteEnd.z - 1.8);
+            s5.push(exitPt);
+            segments.push({ stageIdx: 4, points: s5, visualSkip: true });
+
+            // ⑥ 左螺旋塔 (1.75圈对称圆柱)
+            const s6 = [];
+            const lCx = -12, lCz = 12;
+            for (let i = 0; i <= 36; i++) {
+                const t = i / 36;
+                const ang = Math.PI * 0.25 + t * Math.PI * 3.5;
+                const r = 8.8;
+                const y = 7.5 - t * 5.0;
+                s6.push(new THREE.Vector3(lCx + Math.cos(ang) * r, y, lCz + Math.sin(ang) * r));
+            }
+
+            // 绿色连接过渡轨道（首尾严格对齐侧向出珠口与左螺旋顶部起点）
+            const sConnect = [
+                exitPt.clone(),
+                new THREE.Vector3(6, 8.5, 21.2),
+                s6[0].clone()
+            ];
+            segments.push({ stageIdx: 2, points: sConnect });
+            segments.push({ stageIdx: 3, points: s6 });
+            addCardboardPillar(lCx, 8.8, lCz, 1.4);
+            addLabel3D(new THREE.Vector3(lCx, 10.8, lCz), '🌀 左螺旋塔 (1.75圈)', 'bg-sky-700 text-white');
+
+            // ⑦ 终点缓冲段
+            const s7 = [
+                s6[s6.length - 1].clone(),
+                new THREE.Vector3(6, 1.1, 22)
+            ];
+            segments.push({ stageIdx: 5, points: s7 });
+            buildCatcherBox(9.2, 0, 22);
+
+            finalizeTrackSegments(segments);
+        }
+
+        // 切换方案 A / B / C
+        function switchDesign(code) {
+            currentDesign = code;
+            ['A', 'B', 'C'].forEach(c => {
+                const btn = document.getElementById(`tab-design-${c}`);
+                if (c === code) {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+                }
+            });
+
+            const sub = document.getElementById('design-subtitle');
+            const maxHBadge = document.getElementById('badge-max-h');
+            const upBadge = document.getElementById('badge-uphill');
+
+            if (code === 'A') {
+                sub.textContent = '融合漏斗螺旋 + 交错挡板减速槽（预计耗时 12.8s）';
+                maxHBadge.textContent = '✅ 最高 58≤60cm';
+                upBadge.textContent = '✅ 上坡 +4.5≥3cm';
+            } else if (code === 'B') {
+                sub.textContent = '顶层三圈漏斗 + 第二螺旋 + 15钉阵波浪板（预计耗时 13.6s）';
+                maxHBadge.textContent = '✅ 最高 57≤60cm';
+                upBadge.textContent = '✅ 上坡 +4.0≥3cm';
+            } else {
+                sub.textContent = '对称双螺旋塔 + 极简4片斜挡板直槽（最易现场制作，预计耗时 12.2s）';
+                maxHBadge.textContent = '✅ 最高 57≤60cm';
+                upBadge.textContent = '✅ 上坡 +4.5≥3cm';
+            }
+
+            updateCutPlanHTML();
+            rebuildSceneGeometry();
+            resetSimulation();
+        }
+
+        // 更新左侧 15 张卡纸裁剪单内容
+        function updateCutPlanHTML() {
+            const box = document.getElementById('panel-cutplan');
+            if (currentDesign === 'A') {
+                box.innerHTML = `
+                    <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-900">
+                        方案A 总用纸：14 张 A4 硬卡纸（余 1 张备用）
+                    </div>
+                    <p><b>• 立柱框架（4张）：</b>卷折 8 根方柱/圆柱，底部剪 4 瓣外翻粘牢底板。</p>
+                    <p><b>• 直线+回环+上坡（3张）：</b>裁宽 6cm 长条，两侧折起 1.5cm 护栏；回环每隔 1.5cm 剪小豁口弯成 Ø14cm。</p>
+                    <p><b>• 锥形漏斗螺旋（3张）：</b>剪 3 个同心扇形圆环拼接 2.25 圈漏斗。</p>
+                    <p><b>• 交错挡板宽直槽（2张）：</b>折宽 8.4cm 平整直槽，内壁交错粘 6 片带折边斜挡板，末端封口并留 3.6cm 侧向出口。</p>
+                    <p><b>• 第二螺旋+集珠盒（2张）：</b>折 1.75 圈圆柱螺旋及终点封闭集珠盒。</p>
+                `;
+            } else if (currentDesign === 'B') {
+                box.innerHTML = `
+                    <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-900">
+                        方案B 总用纸：15 张 A4 硬卡纸（满额利用）
+                    </div>
+                    <p><b>• 立柱与支撑架（4张）：</b>支撑 57cm 高顶层大漏斗及中层平台。</p>
+                    <p><b>• 顶层三圈大漏斗（4张）：</b>拼接三层渐变螺旋漏斗。</p>
+                    <p><b>• 回环+上坡+第二螺旋（4张）：</b>Ø13cm 竖直回环、+4.0cm 上坡及 2 圈圆柱螺旋。</p>
+                    <p><b>• 15钉阵波浪减速板（3张）：</b>宽 8.6cm 斜板，用卡纸边角料卷 15 根小立柱交错粘成钉阵。</p>
+                `;
+            } else {
+                box.innerHTML = `
+                    <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200 font-semibold text-emerald-900">
+                        方案C 总用纸：13 张 A4 硬卡纸（余 2 张容错，最推荐现场制作！）
+                    </div>
+                    <p><b>• 立柱框架（4张）：</b>左右对称立柱，两人可同时分工搭建。</p>
+                    <p><b>• 直线+回环+上坡（3张）：</b>Ø14cm 竖直回环 + 4.5cm 上坡。</p>
+                    <p><b>• 左右对称双螺旋（4张）：</b>左右各 2 张卡纸折成半径 8.8cm 圆柱螺旋，尺寸完全一致。</p>
+                    <p><b>• 极简4挡板直槽+集珠盒（2张）：</b>宽 8.8cm 直槽仅需粘 4 片大间距斜挡板，零卡珠风险。</p>
+                `;
+            }
+        }
+
+        function switchLeftTab(tab) {
+            const pLeg = document.getElementById('panel-legend');
+            const pCut = document.getElementById('panel-cutplan');
+            const bLeg = document.getElementById('ltab-legend');
+            const bCut = document.getElementById('ltab-cutplan');
+            if (tab === 'legend') {
+                pLeg.classList.remove('hidden');
+                pCut.classList.add('hidden');
+                bLeg.className = 'flex-1 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white transition';
+                bCut.className = 'flex-1 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
+            } else {
+                pLeg.classList.add('hidden');
+                pCut.classList.remove('hidden');
+                bCut.className = 'flex-1 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white transition';
+                bLeg.className = 'flex-1 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
+            }
+        }
+
+        // 重建 3D 轨道与支架几何体
+        function rebuildSceneGeometry() {
+            if (!scene) return;
+            if (activeWorldGroup) scene.remove(activeWorldGroup);
+            if (supportGroup) scene.remove(supportGroup);
+            document.getElementById('labels-layer').innerHTML = '';
+            labelElements = [];
+
+            activeWorldGroup = new THREE.Group();
+            supportGroup = new THREE.Group();
+            scene.add(activeWorldGroup);
+            scene.add(supportGroup);
+
+            supportGroup.visible = document.getElementById('toggle-supports').checked;
+
+            if (currentDesign === 'A') buildDesignA();
+            else if (currentDesign === 'B') buildDesignB();
+            else buildDesignC();
+        }
+
+        // 视角切换
+        function setCameraView(mode) {
+            currentViewMode = mode;
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.className = 'view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/80 hover:bg-white text-slate-700 transition flex items-center gap-1.5';
+            });
+            const activeBtn = document.getElementById(`btn-view-${mode}`);
+            if (activeBtn) {
+                activeBtn.className = 'view-btn text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white transition flex items-center gap-1.5';
+            }
+
+            if (!camera || !controls) return;
+            if (mode === 'free') {
+                camera.position.set(48, 52, 68);
+                controls.target.set(0, 22, 0);
+            } else if (mode === 'decel') {
+                camera.position.set(22, 34, 34);
+                controls.target.set(14, 12, 10);
+            } else if (mode === 'front') {
+                camera.position.set(0, 28, 92);
+                controls.target.set(0, 28, 0);
+            } else if (mode === 'top') {
+                camera.position.set(0, 96, 0.1);
+                controls.target.set(0, 0, 0);
+            }
+            controls.update();
+        }
+
+        // 释放 / 暂停玻璃珠
+        function toggleSimulation() {
+            if (isFinished) {
+                resetSimulation();
+            }
+            isRunning = !isRunning;
+            const icon = document.getElementById('play-icon');
+            const text = document.getElementById('play-text');
+            const badge = document.getElementById('status-badge');
+
+            if (isRunning) {
+                icon.textContent = '⏸';
+                text.textContent = '暂停运行';
+                badge.textContent = '正在计时测试...';
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+            } else {
+                icon.textContent = '▶';
+                text.textContent = '继续运行';
+                badge.textContent = '已暂停';
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700';
+            }
+        }
+
+        // 重置玻璃珠到起点
+        function resetSimulation() {
+            isRunning = false;
+            isFinished = false;
+            simTime = 0;
+            currentDistance = 0;
+            currentSpeed = 14.0;
+            trailPositions = [];
+
+            document.getElementById('play-icon').textContent = '▶';
+            document.getElementById('play-text').textContent = '释放玻璃珠';
+            const badge = document.getElementById('status-badge');
+            badge.textContent = '准备就绪';
+            badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+
+            updateMarblePosition(0);
+            updateTelemetryUI();
+        }
+
+        function updateMarblePosition(dist) {
+            if (!trackCurve || !marbleMesh) return;
+            const u = THREE.MathUtils.clamp(dist / totalCurveLength, 0, 1);
+            const pt = trackCurve.getPointAt(u);
+            marbleMesh.position.set(pt.x, pt.y + 0.85, pt.z);
+
+            trailPositions.push(marbleMesh.position.clone());
+            if (trailPositions.length > MAX_TRAIL) trailPositions.shift();
+            if (trailLine && trailPositions.length > 1) {
+                trailLine.geometry.setFromPoints(trailPositions);
+            }
+        }
+
+        function showToast(title, desc) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').textContent = desc;
+            box.style.opacity = '1';
+            setTimeout(() => {
+                box.style.opacity = '0';
+            }, 4200);
+        }
+
+        function updateTelemetryUI() {
+            document.getElementById('timer-display').innerHTML = `${simTime.toFixed(2)}<span class="text-xs font-normal text-slate-300 ml-0.5">s</span>`;
+
+            let score = 0;
+            if (simTime >= 7.0) {
+                score = 30 + (simTime - 7.0) * 5;
+            }
+            document.getElementById('score-display').innerHTML = `${score.toFixed(1)}<span class="text-xs font-normal text-blue-200 ml-0.5">分</span>`;
+
+            if (trackCurve && marbleMesh) {
+                const u = THREE.MathUtils.clamp(currentDistance / totalCurveLength, 0, 1);
+                const pt = trackCurve.getPointAt(u);
+                document.getElementById('height-display').textContent = `${Math.max(0, pt.y).toFixed(1)} cm`;
+                document.getElementById('speed-display').textContent = `${Math.round(currentSpeed)} cm/s`;
+
+                const idx = Math.min(segmentMetadata.length - 1, Math.floor(u * segmentMetadata.length));
+                const stageCode = segmentMetadata[idx] ? segmentMetadata[idx].stageIdx : 0;
+                const stageNames = ['直线蓄能', '竖直回环', '上坡/连接', '螺旋减速', '挡板/钉阵', '终点进盒'];
+                document.getElementById('stage-display').textContent = stageNames[stageCode] || '螺旋减速';
+            }
+        }
+
+        // 物理步进模拟
+        function stepPhysics(dt) {
+            if (!isRunning || isFinished || !trackCurve) return;
+
+            const u = THREE.MathUtils.clamp(currentDistance / totalCurveLength, 0, 1);
+            const tangent = trackCurve.getTangentAt(u).normalize();
+            const idx = Math.min(segmentMetadata.length - 1, Math.floor(u * segmentMetadata.length));
+            const stageCode = segmentMetadata[idx] ? segmentMetadata[idx].stageIdx : 0;
+
+            // 重力沿切线加速度 + 路段物理阻力
+            const g = 98.0;
+            let accel = -tangent.y * g * 0.72;
+            let drag = 0.25 * frictionFactor;
+
+            if (stageCode === 3) {
+                // 螺旋离心摩擦减速
+                drag = 0.68 * frictionFactor;
+                accel *= 0.65;
+            } else if (stageCode === 4) {
+                // 交错挡板 / 钉阵碰撞高阻尼减速
+                drag = 1.35 * frictionFactor;
+                accel *= 0.48;
+            }
+
+            currentSpeed += (accel - drag * currentSpeed) * dt;
+
+            // 检查是否因坡度过平/挡板过密导致中途卡珠
+            if (frictionFactor >= 1.35 && stageCode === 4 && currentSpeed < 4.5) {
+                isRunning = false;
+                isFinished = true;
+                const badge = document.getElementById('status-badge');
+                badge.textContent = '⚠️ 中途卡珠 (需调大坡度)';
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+                showToast('⚠️ 实验发现：玻璃珠在减速槽中途卡住了！', '因为挡板间距过密/坡度过平，动能不足。请把底部滑块向左回调一点（相当于垫高支架 0.5cm），即可顺利通过并写入研究报告！');
+                return;
+            }
+
+            // 正常调节下保持最低缓慢滚动速度
+            if (currentSpeed < 10.5 && stageCode !== 0) {
+                currentSpeed = 10.5 / Math.sqrt(frictionFactor);
+            }
+
+            currentDistance += currentSpeed * dt;
+            simTime += dt;
+
+            if (currentDistance >= totalCurveLength) {
+                currentDistance = totalCurveLength;
+                isRunning = false;
+                isFinished = true;
+                document.getElementById('play-icon').textContent = '↺';
+                document.getElementById('play-text').textContent = '重新测试';
+
+                const badge = document.getElementById('status-badge');
+                if (simTime >= 7.0) {
+                    const finalScore = (30 + (simTime - 7.0) * 5).toFixed(1);
+                    badge.textContent = `✅ 达标成功 (${simTime.toFixed(2)}s)`;
+                    badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+                    showToast(`🎉 挑战成功！总用时 ${simTime.toFixed(2)} 秒`, `已超过赛规 7 秒基础线，计时项预估得分 ${finalScore} 分！`);
+                } else {
+                    badge.textContent = `❌ 未满7秒 (${simTime.toFixed(2)}s)`;
+                    badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+                    showToast(`⏱️ 速度过快，仅用时 ${simTime.toFixed(2)} 秒`, '未达到 7 秒基础要求（计 0 分），请向右拖动滑块增加挡板阻尼！');
+                }
+            }
+
+            updateMarblePosition(currentDistance);
+            updateTelemetryUI();
+
+            // 第一视角跟随
+            if (currentViewMode === 'fpv' && marbleMesh) {
+                const lookPt = trackCurve.getPointAt(THREE.MathUtils.clamp((currentDistance + 4) / totalCurveLength, 0, 1));
+                camera.position.set(marbleMesh.position.x, marbleMesh.position.y + 4.5, marbleMesh.position.z + 6);
+                controls.target.set(lookPt.x, lookPt.y + 1, lookPt.z);
+            }
+        }
+
+        // 投影更新 3D 悬浮标签屏幕坐标
+        function updateLabelsProjection() {
+            const showDim = document.getElementById('toggle-dimensions').checked;
+            const layer = document.getElementById('labels-layer');
+            layer.style.display = showDim ? 'block' : 'none';
+            if (dimensionGroup) dimensionGroup.visible = showDim;
+            if (!showDim || !camera) return;
+
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            labelElements.forEach(item => {
+                const proj = item.pos.clone().project(camera);
+                if (proj.z > 1) {
+                    item.el.style.opacity = '0';
+                } else {
+                    item.el.style.opacity = '1';
+                    item.el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
+                    item.el.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
+                }
+            });
+        }
+
+        // 初始化 Three.js 场景
+        function init() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf3efe6);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 500);
+            camera.position.set(48, 52, 68);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // 轨道控制器（带极简拖拽兜底）
+            if (typeof THREE.OrbitControls !== 'undefined') {
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.07;
+                controls.target.set(0, 22, 0);
+                controls.maxPolarAngle = Math.PI / 2 - 0.02;
+                controls.update();
+            } else {
+                controls = { target: new THREE.Vector3(0, 22, 0), update: () => camera.lookAt(controls.target) };
+                let isDrag = false, prevX = 0, prevY = 0, theta = 0.65, phi = 0.95, rad = 95;
+                renderer.domElement.addEventListener('pointerdown', e => { isDrag = true; prevX = e.clientX; prevY = e.clientY; });
+                window.addEventListener('pointerup', () => isDrag = false);
+                window.addEventListener('pointermove', e => {
+                    if (!isDrag) return;
+                    theta -= (e.clientX - prevX) * 0.008;
+                    phi = Math.max(0.15, Math.min(1.5, phi - (e.clientY - prevY) * 0.008));
+                    prevX = e.clientX; prevY = e.clientY;
+                    camera.position.set(
+                        controls.target.x + rad * Math.sin(phi) * Math.sin(theta),
+                        controls.target.y + rad * Math.cos(phi),
+                        controls.target.z + rad * Math.sin(phi) * Math.cos(theta)
+                    );
+                    controls.update();
+                });
+            }
+
+            // 灯光
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe2d9c8, 0.85);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+            dirLight.position.set(45, 85, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.set(2048, 2048);
+            dirLight.shadow.camera.left = -45;
+            dirLight.shadow.camera.right = 45;
+            dirLight.shadow.camera.top = 65;
+            dirLight.shadow.camera.bottom = -45;
+            scene.add(dirLight);
+
+            // 60x60cm PVC 底板与网格
+            const boardMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(60, 0.8, 60),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 })
+            );
+            boardMesh.position.y = -0.4;
+            boardMesh.receiveShadow = true;
+            scene.add(boardMesh);
+
+            const gridHelper = new THREE.GridHelper(60, 12, 0x94a3b8, 0xe2e8f0);
+            gridHelper.position.y = 0.02;
+            scene.add(gridHelper);
+
+            // 赛规 60x60x60cm 限制边界虚线框
+            dimensionGroup = new THREE.Group();
+            const boxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(60, 60, 60));
+            const boxLines = new THREE.LineSegments(
+                boxEdges,
+                new THREE.LineDashedMaterial({ color: 0x10b981, dashSize: 2, gapSize: 1.5 })
+            );
+            boxLines.computeLineDistances();
+            boxLines.position.y = 30;
+            dimensionGroup.add(boxLines);
+            scene.add(dimensionGroup);
+
+            // 玻璃珠与轨迹尾迹
+            marbleMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.95, 24, 24),
+                new THREE.MeshStandardMaterial({
+                    color: 0x2563eb,
+                    roughness: 0.12,
+                    metalness: 0.25
+                })
+            );
+            marbleMesh.castShadow = true;
+            scene.add(marbleMesh);
+
+            const trailMat = new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.65 });
+            trailLine = new THREE.Line(new THREE.BufferGeometry(), trailMat);
+            scene.add(trailLine);
+
+            // 绑定控件事件
+            document.getElementById('toggle-color-mode').addEventListener('change', e => {
+                colorHighlightMode = e.target.checked;
+                rebuildSceneGeometry();
+            });
+            document.getElementById('toggle-supports').addEventListener('change', e => {
+                if (supportGroup) supportGroup.visible = e.target.checked;
+            });
+            document.getElementById('friction-slider').addEventListener('input', e => {
+                frictionFactor = parseFloat(e.target.value);
+                const lbl = document.getElementById('friction-label');
+                if (frictionFactor < 0.9) {
+                    lbl.textContent = '较陡/开口宽 (速度快 · 约 8.5s)';
+                } else if (frictionFactor <= 1.2) {
+                    lbl.textContent = '黄金高分节奏 (目标 ~12.8s · 59分+)';
+                } else {
+                    lbl.textContent = '过密/过平 (阻尼极大 · 易中途卡珠)';
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            updateCutPlanHTML();
+            rebuildSceneGeometry();
+            resetSimulation();
+
+            let lastTime = performance.now();
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                stepPhysics(dt);
+                if (controls && controls.update) controls.update();
+                updateLabelsProjection();
+                renderer.render(scene, camera);
+            }
+            requestAnimationFrame(animate);
+        }
+
+        // 确保 Three.js 与 OrbitControls 加载完成后再执行 init()
+        window.addEventListener('load', () => {
+            loadScriptSequential([
+                'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+                'https://unpkg.com/three@0.128.0/build/three.min.js',
+                'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+            ]).then(() => {
+                return loadScriptSequential([
+                    'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+                    'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'
+                ]).catch(() => {});
+            }).then(() => {
+                init();
+            }).catch(err => {
+                console.error('Three.js load error:', err);
+            });
+        });
+    </script>
+</body>
+</html>
